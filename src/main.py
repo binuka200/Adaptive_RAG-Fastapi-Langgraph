@@ -1,8 +1,8 @@
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form, BackgroundTasks
-from database import SessionLocal
-from models import Base, Users, Documents
+from .database import SessionLocal
+from .models import Base, Users, Documents
 import jwt
-from database import engine
+from .database import engine
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.security import OAuth2PasswordRequestForm
 from typing import Annotated
@@ -13,8 +13,8 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 import os
 import uuid
-from ingester import Ingester
-from rag import graph
+from .ingester import Ingester
+from .graph import graph
 
 load_dotenv()
 
@@ -22,7 +22,7 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = "HS256"
+ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 app = FastAPI()
@@ -79,11 +79,6 @@ db_dependency = Annotated[Session, Depends(get_db)]
 @app.on_event("startup")
 async def startup_event():
     Base.metadata.create_all(bind=engine)
-
-
-@app.get("/")
-async def read_root():
-    return {"message": "Hello, World!"}
 
 
 @app.post("/register", status_code=status.HTTP_201_CREATED)
@@ -183,20 +178,9 @@ async def login_for_access_token(
     return Token(access_token=access_token, token_type="bearer")
 
 
-@app.get("/users/me")
-async def read_users_me(
-    current_user: Annotated[Users, Depends(get_current_active_user)],
-):
-    return {"message": "User authenticated successfully", "user": current_user}
-
-
 async def ingest_document_background(document_id: int, file_path: str):
-    """
-    Background task to ingest a document into the vector database
-    """
     db = SessionLocal()
     try:
-        # Update status to processing
         document = db.query(Documents).filter(
             Documents.id == document_id).first()
         if not document:
@@ -207,16 +191,13 @@ async def ingest_document_background(document_id: int, file_path: str):
         document.updated_at = datetime.now()
         db.commit()
 
-        # Initialize ingester and process document
         ingester = Ingester()
 
         try:
-            # Load and process the document
             docs = ingester.load_documents(file_path)
             doc_splits = ingester.split_documents(docs)
             ingester.add_to_vectorstore(doc_splits)
 
-            # Update status to completed
             document.ingestion_status = "completed"
             document.updated_at = datetime.now()
             document.ingestion_error = None
@@ -225,7 +206,6 @@ async def ingest_document_background(document_id: int, file_path: str):
             print(f"Successfully ingested document {document_id}: {file_path}")
 
         except Exception as e:
-            # Update status to failed with error message
             document.ingestion_status = "failed"
             document.ingestion_error = str(e)
             document.updated_at = datetime.now()
@@ -242,8 +222,6 @@ async def ingest_document_background(document_id: int, file_path: str):
 
 
 def validate_file(file: UploadFile) -> None:
-    """Validate uploaded file"""
-    # Check file extension
     file_extension = os.path.splitext(file.filename)[1].lower()
     if file_extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -251,7 +229,6 @@ def validate_file(file: UploadFile) -> None:
             detail=f"File type not allowed. Allowed types: {', '.join(ALLOWED_EXTENSIONS)}"
         )
 
-    # Check file size (this is approximate, actual size checked during upload)
     if hasattr(file, 'size') and file.size > MAX_FILE_SIZE:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -260,30 +237,24 @@ def validate_file(file: UploadFile) -> None:
 
 
 async def save_upload_file(file: UploadFile, user_id: int) -> str:
-    """Save uploaded file and return the file path"""
-    # Generate unique filename
     file_extension = os.path.splitext(file.filename)[1]
     unique_filename = f"{uuid.uuid4()}{file_extension}"
 
     file_path = os.path.join(UPLOAD_DIR, unique_filename)
 
-    # Save file
     try:
         with open(file_path, "wb") as buffer:
-            # Read file in chunks to handle large files
             chunk_size = 8192
             while chunk := await file.read(chunk_size):
-                # Check total size during upload
                 if buffer.tell() > MAX_FILE_SIZE:
                     buffer.close()
-                    os.remove(file_path)  # Clean up partial file
+                    os.remove(file_path)
                     raise HTTPException(
                         status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                         detail=f"File too large. Maximum size: {MAX_FILE_SIZE / (1024*1024):.1f}MB"
                     )
                 buffer.write(chunk)
     except Exception as e:
-        # Clean up on error
         if os.path.exists(file_path):
             os.remove(file_path)
         raise HTTPException(
@@ -302,16 +273,12 @@ async def upload_document(
     title: str = Form(..., description="Document title"),
     file: UploadFile = File(..., description="Document file to upload")
 ):
-    """Upload a document file"""
 
-    # Validate file
     validate_file(file)
 
     try:
-        # Save file
         file_path = await save_upload_file(file, current_user.id)
 
-        # Create document record
         db_document = Documents(
             title=title,
             file_path=file_path,
@@ -321,7 +288,6 @@ async def upload_document(
         db.commit()
         db.refresh(db_document)
 
-        # Trigger background task for document ingestion
         background_tasks.add_task(
             ingest_document_background,
             db_document.id,
@@ -342,11 +308,9 @@ async def upload_document(
         }
 
     except HTTPException:
-        # Re-raise HTTP exceptions
         raise
     except Exception as e:
         db.rollback()
-        # Clean up file if database operation fails
         if 'file_path' in locals() and os.path.exists(file_path):
             os.remove(file_path)
         raise HTTPException(
@@ -360,7 +324,6 @@ async def get_user_documents(
     db: db_dependency,
     current_user: Annotated[Users, Depends(get_current_active_user)],
 ):
-    """Get all documents for the current user"""
     documents = db.query(Documents).filter(
         Documents.user_id == current_user.id).all()
     return {
@@ -386,7 +349,6 @@ async def get_document(
     db: db_dependency,
     current_user: Annotated[Users, Depends(get_current_active_user)],
 ):
-    """Get a specific document by ID"""
     document = db.query(Documents).filter(
         Documents.id == document_id,
         Documents.user_id == current_user.id
@@ -418,7 +380,6 @@ async def get_document_ingestion_status(
     db: db_dependency,
     current_user: Annotated[Users, Depends(get_current_active_user)],
 ):
-    """Get the ingestion status of a specific document"""
     document = db.query(Documents).filter(
         Documents.id == document_id,
         Documents.user_id == current_user.id
@@ -446,7 +407,6 @@ async def delete_document(
     db: db_dependency,
     current_user: Annotated[Users, Depends(get_current_active_user)],
 ):
-    """Delete a document"""
     document = db.query(Documents).filter(
         Documents.id == document_id,
         Documents.user_id == current_user.id
@@ -479,9 +439,6 @@ async def query_rag(
     query_request: QueryRequest,
     current_user: Annotated[Users, Depends(get_current_active_user)],
 ):
-    """
-    Query the RAG system with a question and get an answer based on uploaded documents
-    """
     try:
         # Prepare input for the RAG graph
         graph_input = {
@@ -489,28 +446,23 @@ async def query_rag(
             "max_retries": query_request.max_retries
         }
 
-        # Track processing steps and final result
         processing_steps = []
         final_answer = ""
         sources = []
 
-        # Stream through the graph execution
         for event in graph.stream(graph_input, stream_mode="values"):
             processing_steps.append(str(event))
 
-            # Extract the final generation if available
             if "generation" in event and event["generation"]:
                 if hasattr(event["generation"], 'content'):
                     final_answer = event["generation"].content
                 else:
                     final_answer = str(event["generation"])
 
-            # Extract sources if available
             if "documents" in event and event["documents"]:
                 sources = [doc.page_content[:200] + "..." if len(doc.page_content) > 200
                            else doc.page_content for doc in event["documents"]]
 
-        # If no answer was generated, provide a fallback
         if not final_answer:
             final_answer = "I couldn't generate a proper answer based on the available information. Please try rephrasing your question or check if relevant documents have been uploaded and processed."
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from langchain_mistralai import ChatMistralAI
 from dotenv import load_dotenv
-from ingester import Ingester
+from .ingester import Ingester
 
 load_dotenv()
 
@@ -47,12 +47,6 @@ The vectorstore contains documents from uploaded files in the uploads directory,
                                     
 Use the vectorstore for questions related to the content of the uploaded documents. For all else, use web-search."""
 
-# Test router
-# print(structured_llm_router.invoke([SystemMessage(content=router_instructions)] + [
-#       HumanMessage(content="Who will the Bears draft first in the NFL draft?")]))
-print(structured_llm_router.invoke([SystemMessage(content=router_instructions)] + [
-      HumanMessage(content="Tell me about Binuka Jayaweera")]))
-
 
 # Retrieval Grader
 
@@ -78,16 +72,6 @@ Give a binary score 'yes' or 'no' score to indicate whether the document is rele
 
 # Grader prompt
 doc_grader_prompt = "Here is the retrieved document: \n\n {document} \n\n Here is the user question: \n\n {question}"
-
-# Test
-# question = "What is the main topic of the document?"
-# docs = retriever.get_relevant_documents(question)
-# if docs:
-#     doc_txt = docs[0].page_content
-#     doc_grader_prompt_formatted = doc_grader_prompt.format(
-#         document=doc_txt, question=question)
-# print(structured_llm_doc_grader.invoke([SystemMessage(
-#     content=doc_grader_instructions)] + [HumanMessage(content=doc_grader_prompt_formatted)]))
 
 
 # Generate
@@ -116,15 +100,6 @@ llm = ChatMistralAI(model=mistral_model, temperature=0)
 
 def format_docs(docs):
     return "\n\n".join(doc.page_content for doc in docs)
-
-
-# Test
-# question = "The types of agent memory"
-# docs = retriever.get_relevant_documents(question)
-# docs_txt = format_docs(docs)
-# rag_prompt_formatted = rag_prompt.format(context=docs_txt, question=question)
-# generation = llm.invoke([HumanMessage(content=rag_prompt_formatted)])
-# print(generation)
 
 
 class GradeHallucinations(BaseModel):
@@ -164,13 +139,6 @@ Avoid simply stating the correct answer at the outset."""
 # Grader prompt
 hallucination_grader_prompt = "FACTS: \n\n {documents} \n\n STUDENT ANSWER: {generation}"
 
-# Test using documents and generation from above
-# hallucination_grader_prompt_formatted = hallucination_grader_prompt.format(
-#     documents=docs_txt, generation=generation)
-# score = structured_llm_hallucination_grader.invoke([SystemMessage(
-#     content=hallucination_grader_instructions)] + [HumanMessage(content=hallucination_grader_prompt_formatted)])
-# print(score.binary_score, score.explanation)
-
 
 class GradeAnswer(BaseModel):
     """Binary score to assess answer addresses question."""
@@ -207,13 +175,6 @@ Avoid simply stating the correct answer at the outset."""
 
 # Grader prompt
 answer_grader_prompt = "QUESTION: \n\n {question} \n\n STUDENT ANSWER: {generation}"
-
-# Test using question and generation from above
-# answer_grader_prompt_formatted = answer_grader_prompt.format(
-#     question=question, generation=generation)
-# score = structured_llm_answer_grader.invoke([SystemMessage(
-#     content=answer_grader_instructions)] + [HumanMessage(content=answer_grader_prompt_formatted)])
-# print(score.binary_score, score.explanation)
 
 
 web_search_tool = TavilySearchResults(k=3)
