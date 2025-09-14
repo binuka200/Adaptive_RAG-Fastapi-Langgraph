@@ -216,67 +216,6 @@ docker-compose exec fastapi alembic upgrade head
 docker-compose exec fastapi alembic downgrade -1
 ```
 
-### Viewing Logs
-
-```bash
-# View all service logs
-docker-compose logs
-
-# View specific service logs
-docker-compose logs fastapi
-docker-compose logs postgres
-
-# Follow logs in real-time
-docker-compose logs -f fastapi
-```
-
-### Database Access
-
-```bash
-# Connect to PostgreSQL database
-docker-compose exec postgres psql -U rag_user -d rag_db
-
-```
-
-
-## File Structure
-
-```
-├── src/                    # FastAPI application source code
-│   ├── main.py            # Main FastAPI application
-│   ├── database.py        # Database configuration
-│   ├── models.py          # SQLAlchemy models
-│   ├── rag.py             # RAG system implementation
-│   ├── ingester.py        # Document ingestion logic
-│   ├── graph.py           # LangGraph workflow definition
-│   ├── test.py            # Test file
-│   ├── query/             # Query processing modules
-│   │   ├── grade.py       # Response grading logic
-│   │   └── route.py       # Query routing logic
-│   └── stages/            # RAG processing stages
-│       ├── base.py        # Base stage class
-│       ├── generate.py    # Text generation stage
-│       ├── grade.py       # Response grading stage
-│       ├── hallucination.py # Hallucination detection
-│       ├── retrieve.py    # Document retrieval stage
-│       ├── route.py       # Query routing stage
-│       └── web_search.py  # Web search integration
-├── alembic/               # Database migrations
-│   ├── env.py            # Alembic environment
-│   ├── script.py.mako    # Migration template
-│   └── versions/         # Migration files
-├── uploads/               # Uploaded documents (volume)
-├── chroma_db/            # Vector database storage (volume)
-├── venv/                 # Python virtual environment
-├── Dockerfile            # FastAPI container definition
-├── docker-compose.yml    # Multi-service orchestration
-├── env.example           # Environment variables template
-├── requirements.txt       # Python dependencies
-├── alembic.ini           # Alembic configuration
-├── start.sh              # Startup script
-└── rag.db                # SQLite database (if used locally)
-```
-
 
 ## Acknowledgements
 
